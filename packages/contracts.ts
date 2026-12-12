@@ -83,6 +83,7 @@ export interface AgentResult {
 	sessionId?: string;
 }
 export interface AgentRequest {
+	purpose?: "planning";
 	runId: string;
 	cwd: string;
 	prompt: string;

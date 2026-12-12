@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { Cli, Mock, Registry } from "../packages/adapters";
 import { profile, redact, validateReview } from "../packages/contracts";
 import { Repository } from "../packages/git";
+import { approvePlan, discuss, discussion } from "../packages/planning";
 import { actions, create, Engine, recover } from "../packages/workflow";
 
 let cwd: string;
@@ -146,16 +147,25 @@ it("passes frozen patch to manual reviewer and detects edits during review", asy
 });
 
 it("runs a Codex CLI fixture through Antigravity handoff, fix and approval", async () => {
-	const { registry, engine, run } = setup();
+	const { registry, engine, run, repo } = setup();
 	const executable = join(cwd, ".git", "fixture");
 	await writeFile(
 		executable,
 		`#!/usr/bin/env node
 const fs=require("node:fs")
-const task=JSON.parse(fs.readFileSync(0,"utf8").split("\\n")[1])
-if(process.argv.slice(2).join(" ")!=="exec --json --sandbox workspace-write -")process.exit(2)
-fs.writeFileSync("feature.txt",task.accepted?.[0]?.id==="issue"?"fixed":"draft")
-console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text:"Edited"}}))
+const task=JSON.parse(fs.readFileSync(0,"utf8").split("\\n").at(-1))
+const args=process.argv.slice(2).join(" ")
+let text
+if(task.turns){
+ if(args!=="exec --json --sandbox read-only -")process.exit(2)
+ text=JSON.stringify(task.turns.length===1&&task.message==="24 hours"?
+ {reply:"Updated",plan:"Expire after 24 hours"}:{reply:"How long?",plan:null})
+}else{
+ if(args!=="exec --json --sandbox workspace-write -"||task.approvedPlan!=="Expire after 24 hours"||task.turns)process.exit(3)
+ fs.writeFileSync("feature.txt",task.accepted?.[0]?.id==="issue"?"fixed":"draft")
+ text="Edited"
+}
+console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text}}))
 console.log(JSON.stringify({type:"turn.completed"}))
 `,
 		{ mode: 0o700 },
@@ -190,6 +200,28 @@ console.log(JSON.stringify({type:"turn.completed"}))
 		profile.parse({ adapter: "antigravity", id: "review" }),
 	];
 	run.task.reviewer = "review";
+	const first = await discuss(
+		registry,
+		repo,
+		true,
+		run.agents[0],
+		run.task,
+		"",
+		undefined,
+		signal,
+	);
+	expect(first.turns[0].plan).toBeNull();
+	const next = await discuss(
+		registry,
+		repo,
+		true,
+		run.agents[0],
+		run.task,
+		"24 hours",
+		first,
+		signal,
+	);
+	run.plan = approvePlan(next, next.id, run.agents[0]);
 	await engine.execute(run, "implement", signal);
 	expect(run.snapshot?.patch).toContain("draft");
 	await engine.execute(run, "fix", signal, ["issue"]);
@@ -197,4 +229,76 @@ console.log(JSON.stringify({type:"turn.completed"}))
 	expect(run.status).toBe("waiting_for_approval");
 	await engine.execute(run, "approve", signal);
 	expect(run.status).toBe("completed");
+});
+
+it("revises the plan in read-only mode and binds approval to the latest response", async () => {
+	const { registry, repo, agent, run, engine } = setup();
+	const first = await discuss(
+		registry,
+		repo,
+		true,
+		agent,
+		run.task,
+		"",
+		undefined,
+		signal,
+	);
+	const restored = discussion.parse(JSON.parse(JSON.stringify(first)));
+	const next = await discuss(
+		registry,
+		repo,
+		true,
+		agent,
+		run.task,
+		"Preserve offline mode",
+		restored,
+		signal,
+	);
+	expect(next.turns).toHaveLength(2);
+	expect(() => approvePlan(next, first.id, agent)).toThrow();
+	expect(() => approvePlan(next, next.id, { ...agent, id: "other" })).toThrow();
+	expect(() =>
+		approvePlan(
+			{ ...next, turns: [{ reply: "Which files?", question: "", plan: null }] },
+			next.id,
+			agent,
+		),
+	).toThrow();
+	run.plan = approvePlan(next, next.id, agent);
+	expect(run.plan.text).toContain("Preserve offline mode");
+	await engine.execute(run, "implement", signal);
+	expect(run.status).toBe("paused");
+});
+it("blocks untrusted planning and stale workspace approvals", async () => {
+	const { registry, repo, agent, run, engine } = setup();
+	await expect(
+		discuss(registry, repo, false, agent, run.task, "", undefined, signal),
+	).rejects.toThrow();
+	const draft = await discuss(
+		registry,
+		repo,
+		true,
+		agent,
+		run.task,
+		"",
+		undefined,
+		signal,
+	);
+	run.plan = approvePlan(draft, draft.id, agent);
+	execFileSync(
+		"git",
+		[
+			"-c",
+			"user.name=Fixture",
+			"-c",
+			"user.email=test@example.org",
+			"commit",
+			"--allow-empty",
+			"-qm",
+			"new baseline",
+		],
+		{ cwd },
+	);
+	await engine.execute(run, "implement", signal);
+	expect(run.error).toMatch(/changed since planning/);
 });

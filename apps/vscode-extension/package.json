@@ -2,7 +2,7 @@
   "name": "orchdesk",
   "displayName": "OrchDesk",
   "publisher": "orchdesk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local implementation, review and human approval workflows",
   "engines": {
     "vscode": "^1.100.0"

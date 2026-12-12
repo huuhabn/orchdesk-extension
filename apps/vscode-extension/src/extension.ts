@@ -11,6 +11,7 @@ import {
 	task,
 } from "../../../packages/contracts";
 import { Repository } from "../../../packages/git";
+import { approvePlan, discuss, discussion } from "../../../packages/planning";
 import {
 	type Action,
 	actions,
@@ -23,6 +24,7 @@ import {
 const message = z.object({
 	command: z.string(),
 	input: task.optional(),
+	question: z.string().trim().max(4000).default(""),
 	accepted: z.array(z.string()).optional(),
 	id: z.string().optional(),
 });
@@ -99,6 +101,87 @@ export async function activate(context: vs.ExtensionContext) {
 	let view: vs.WebviewView | undefined;
 	let controller: AbortController | undefined;
 	let history: Run[] = [];
+	let draft = discussion.safeParse(
+		context.workspaceState.get("discussion"),
+	).data;
+	let planning = false;
+	let planningError = "";
+	function repository() {
+		if (!root || !directory || !vs.workspace.isTrusted)
+			throw Error("Open a trusted Git workspace");
+		return new Repository(
+			root,
+			config().get("contextFiles"),
+			config().get("exclude"),
+		);
+	}
+	async function saveDraft(value: typeof draft) {
+		await context.workspaceState.update("discussion", value);
+		draft = value;
+	}
+	async function chat(
+		input: z.infer<typeof task>,
+		question: string,
+		id?: string,
+	) {
+		if (controller || (history[0] && actions(history[0]).length))
+			throw Error("Finish the current run first");
+		if (id) {
+			if (!draft || id !== draft.id) throw Error("This discussion has changed");
+			input = draft.task;
+		}
+		const repo = repository();
+		const developer = profiles.find(
+			(a) => a.id === input.developer && a.enabled,
+		);
+		if (!developer) throw Error("Select an enabled implementer");
+		if (id && JSON.stringify(draft?.developer) !== JSON.stringify(developer))
+			throw Error("Agent profile changed. Reset discussion first.");
+		const active = new AbortController();
+		controller = active;
+		planning = true;
+		planningError = "";
+		update("Task");
+		try {
+			if (
+				!id &&
+				developer.adapter !== "mock" &&
+				!(await confirm(
+					"Start a read-only chat with " +
+						developer.id +
+						" (" +
+						developer.adapter +
+						" " +
+						developer.model +
+						")? It can inspect " +
+						root +
+						" and share project context and chat messages with its provider.",
+				))
+			)
+				return;
+			active.signal.throwIfAborted();
+			const next = await discuss(
+				registry,
+				repo,
+				vs.workspace.isTrusted,
+				developer,
+				input,
+				question,
+				id ? draft : undefined,
+				active.signal,
+			);
+			active.signal.throwIfAborted();
+			await saveDraft(next);
+		} catch (error) {
+			planningError = active.signal.aborted
+				? "Discussion stopped."
+				: redact(String(error));
+		} finally {
+			planning = false;
+			controller = undefined;
+			update();
+		}
+	}
 	if (directory) {
 		await mkdir(directory, { recursive: true });
 		try {
@@ -128,9 +211,13 @@ export async function activate(context: vs.ExtensionContext) {
 		const run = history[0];
 		void view?.webview.postMessage({
 			tab,
+			draft: draft ?? null,
+			planning,
+			planningError,
+			workspace: vs.workspace.workspaceFolders?.[0]?.name,
 			agents: profiles.map((a) => ({ ...a, detail: availability.get(a.id) })),
 			run,
-			actions: controller ? ["cancel"] : run ? actions(run) : [],
+			actions: controller && !planning ? ["cancel"] : run ? actions(run) : [],
 			recent: history.map((r) => ({
 				id: r.id,
 				title: r.task.description,
@@ -183,11 +270,7 @@ export async function activate(context: vs.ExtensionContext) {
 		await context.globalState.update("profiles", profiles);
 		update("Agents");
 	}
-	async function execute(
-		action: Action,
-		input?: z.infer<typeof task>,
-		accepted?: string[],
-	) {
+	async function execute(action: Action, planId?: string, accepted?: string[]) {
 		if (!root || !directory || !vs.workspace.isTrusted)
 			throw Error("Open a trusted Git workspace");
 		if (controller) {
@@ -199,6 +282,7 @@ export async function activate(context: vs.ExtensionContext) {
 		try {
 			let run = history[0];
 			if (action === "implement") {
+				const input = draft?.task;
 				if (!input || (run && actions(run).length))
 					throw Error("Finish or cancel the current task");
 				const selected = [input.developer, input.reviewer].map((id) =>
@@ -211,6 +295,7 @@ export async function activate(context: vs.ExtensionContext) {
 					selected.some((a) => a.adapter !== "mock")
 				)
 					throw Error("Use Demo only with another simulated agent");
+				const plan = approvePlan(draft, planId, selected[0]);
 				run = create(
 					{
 						...input,
@@ -219,6 +304,7 @@ export async function activate(context: vs.ExtensionContext) {
 					},
 					selected,
 				);
+				run.plan = plan;
 			} else if (!run) return;
 			if (action !== "cancel" && action !== "reject") {
 				if (
@@ -233,7 +319,9 @@ export async function activate(context: vs.ExtensionContext) {
 				const warning =
 					action === "approve"
 						? "Approve this exact snapshot?"
-						: action +
+						: (action === "implement"
+								? "Approve the latest plan and implement"
+								: action) +
 							" in " +
 							root +
 							" using " +
@@ -242,14 +330,12 @@ export async function activate(context: vs.ExtensionContext) {
 				if (!(await confirm(warning)) || active.signal.aborted) return;
 			}
 			if (action === "implement") {
+				await saveDraft(undefined);
+				planningError = "";
 				history = [run, ...history].slice(0, 10);
 				await storage.save();
 			}
-			const repo = new Repository(
-				root,
-				config().get("contextFiles"),
-				config().get("exclude"),
-			);
+			const repo = repository();
 			const engine = new Engine(
 				repo,
 				registry,
@@ -273,7 +359,7 @@ export async function activate(context: vs.ExtensionContext) {
 	}
 	async function handle(raw: unknown) {
 		try {
-			const { command, input, accepted, id } = message.parse(raw);
+			const { command, input, accepted, id, question } = message.parse(raw);
 			const run = history[0];
 			switch (command) {
 				case "ready":
@@ -327,8 +413,21 @@ export async function activate(context: vs.ExtensionContext) {
 						"json",
 					);
 					return;
+				case "discuss":
+					if (input) return await chat(input, question, id);
+					return;
+				case "stopDiscussion":
+					if (planning) controller?.abort();
+					return;
+				case "clearDiscussion":
+					if (!controller && draft?.id === id) {
+						await saveDraft(undefined);
+						planningError = "";
+						update("Task");
+					}
+					return;
 				case "runWorkflow":
-					if (input) return await execute("implement", input);
+					if (id) return await execute("implement", id);
 					break;
 				case "cancelWorkflow":
 					return await execute("cancel");

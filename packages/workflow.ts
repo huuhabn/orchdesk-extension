@@ -9,6 +9,7 @@ import {
 	validateReview,
 } from "./contracts";
 import type { Repository, Snapshot } from "./git";
+import type { ApprovedPlan } from "./planning";
 export type Action =
 	| "implement"
 	| "review"
@@ -29,6 +30,7 @@ export type Status =
 export interface Run {
 	id: string;
 	task: Task;
+	plan?: ApprovedPlan;
 	agents: AgentInstance[];
 	status: Status;
 	step: Action;
@@ -136,6 +138,14 @@ export class Engine {
 		try {
 			run.error = undefined;
 			let current = await this.repo.snapshot();
+			if (
+				action === "implement" &&
+				run.plan &&
+				run.plan.snapshotId !== current.id
+			)
+				throw Error(
+					"Workspace changed since planning. Discuss the task again.",
+				);
 			if (action === "implement" && current.files.length)
 				throw Error("Start with a clean Git working tree");
 			if (run.snapshot && current.id !== run.snapshot.id)
@@ -151,7 +161,7 @@ export class Engine {
 						? "Review only the captured patch. Return raw JSON with snapshotId, verdict (passed | changes_requested | inconclusive), summary, limitations (string array), findings (array of {id,severity: critical | high | medium | low,category,file,line?:integer,description,evidence,suggestedFix?:string})."
 						: step === "fix"
 							? "Validate each accepted finding before fixing it. Do not commit or push."
-							: "Implement the task. Do not commit or push.";
+							: "Implement the task following the approved plan when provided. Do not commit or push.";
 				return (
 					instructions +
 					"\n" +
@@ -159,6 +169,7 @@ export class Engine {
 						JSON.stringify({
 							task: run.task.description,
 							criteria: run.task.criteria,
+							approvedPlan: run.plan?.text,
 							snapshotId: snapshot.id,
 							instructions: snapshot.context,
 							patch: snapshot.patch,

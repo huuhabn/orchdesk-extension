@@ -62,6 +62,27 @@ export class Mock implements AgentAdapter {
 	): AsyncIterable<AgentEvent> {
 		signal.throwIfAborted();
 		yield { type: "agent.message.delta", text: `Simulating ${r.policy}` };
+		if (r.purpose === "planning") {
+			const { task, criteria, message, turns } = JSON.parse(
+				r.prompt.split("\n").at(-1) ?? "{}",
+			);
+			const reply = turns.length
+				? "I’ve updated the sample plan. What else should change?"
+				: "Here’s a simulated plan. Which constraints or edge cases should I include?";
+			const plan = [
+				"1. Inspect the affected code and tests for " + task,
+				"2. Implement the smallest change that meets the brief.",
+				...turns.map((turn: { question: string }) => turn.question),
+				message,
+				"3. Verify " +
+					(criteria || "the requested behavior") +
+					" and run the test suite.",
+			]
+				.filter(Boolean)
+				.join("\n");
+			yield { type: "agent.completed", text: JSON.stringify({ reply, plan }) };
+			return;
+		}
 		const first = r.round === 1;
 		const review = {
 			snapshotId: r.snapshotId,

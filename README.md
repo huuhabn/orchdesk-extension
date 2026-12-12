@@ -15,15 +15,22 @@ pnpm install --frozen-lockfile
 pnpm package
 ```
 
-In VS Code, run **Extensions: Install from VSIX...** from the Command Palette and select `apps/vscode-extension/orchdesk-0.1.0.vsix`.
+In VS Code, run **Extensions: Install from VSIX...** from the Command Palette and select `apps/vscode-extension/orchdesk-0.2.0.vsix`.
 
 ## Try a workflow without credentials
 
 1. Open a trusted Git repository with a clean working tree and at least one commit.
 2. Select **OrchDesk** in the Activity Bar. In **Task**, choose **Demo** for both roles and keep the default three review rounds.
-3. Enter a task and select **Start workflow**. Demo simulates the implementation and review without editing files.
-4. In **Review**, select **Accept for fix** on the example finding, then **Fix selected & review**.
-5. Inspect the captured diff and select **Approve** to complete the run.
+3. Enter a task and select **Discuss with implementer**. Ask questions or add constraints in the chat. Press Enter to send and Shift+Enter for a new line.
+4. Read the latest proposal. Select **Approve plan & start** and confirm. Demo simulates the implementation and review without editing files.
+5. In **Review**, select **Accept for fix** on the example finding, then **Fix selected & review**.
+6. Inspect the captured diff and select **Approve** to complete the run.
+
+## Plan before editing
+
+Planning uses the selected implementer in read-only mode. Each follow-up sends the brief, previous turns and project context to that profile. Codex can ask for missing details before proposing a plan. The Demo profile simulates replies locally.
+
+OrchDesk saves the active discussion in VS Code workspace state. Use the reset icon to discard the conversation and edit the brief. Approval binds the latest plan to the implementer and Git snapshot. The workflow receives the approved plan and task brief. Open **Run → Approved plan** to revisit the scope. Final result approval is a separate step.
 
 ## Connect an agent
 

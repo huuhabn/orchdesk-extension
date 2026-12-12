@@ -20,6 +20,7 @@
     "@biomejs/biome": "2.3.11",
     "@vscode/vsce": "3.6.2",
     "@vscode/test-electron": "2",
+    "lucide-react": "0.468.0",
     "react": "19",
     "react-dom": "19",
     "@types/react": "19",
