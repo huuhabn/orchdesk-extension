@@ -1,0 +1,139 @@
+{
+  "name": "orchdesk",
+  "displayName": "OrchDesk",
+  "publisher": "orchdesk",
+  "version": "0.1.0",
+  "description": "Local implementation, review and human approval workflows",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "orchdesk.openDashboard",
+        "title": "Open Dashboard",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.addAgent",
+        "title": "Add Agent",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.detectAgents",
+        "title": "Detect Agents",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.createTask",
+        "title": "Create Task",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.runWorkflow",
+        "title": "Run Workflow",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.cancelWorkflow",
+        "title": "Cancel Workflow",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.retryStep",
+        "title": "Retry Step",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.openReview",
+        "title": "Open Review",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.requestFix",
+        "title": "Request Fix",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.requestReview",
+        "title": "Request Review",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.approveResult",
+        "title": "Approve Result",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.showLogs",
+        "title": "Show Logs",
+        "category": "OrchDesk"
+      },
+      {
+        "command": "orchdesk.openSettings",
+        "title": "Open Settings",
+        "category": "OrchDesk"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "orchdesk",
+          "title": "OrchDesk",
+          "icon": "icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "orchdesk": [
+        {
+          "type": "webview",
+          "id": "orchdesk.dashboard",
+          "name": "Dashboard"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "OrchDesk",
+      "properties": {
+        "orchdesk.contextFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "AGENTS.md"
+          ],
+          "scope": "application"
+        },
+        "orchdesk.maxRounds": {
+          "type": "number",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 10
+        },
+        "orchdesk.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".env",
+            ".pem",
+            ".key"
+          ],
+          "scope": "application"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+Use English and strict TypeScript. Keep provider code out of core and VS Code APIs in the host. Run pnpm check and pnpm package. Use deterministic fixtures. Never publish, send context or run live agents in tests.

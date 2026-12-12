@@ -1,0 +1,70 @@
+/* biome-ignore lint/suspicious/noUnknownAtRules: Tailwind directive */
+@tailwind utilities;
+body {
+	color: var(--vscode-foreground);
+	padding: 0 12px 22px;
+	line-height: 1.5;
+}
+* {
+	box-sizing: border-box;
+	overflow-wrap: anywhere;
+}
+button,
+input,
+textarea,
+select {
+	font: inherit;
+	color: var(--vscode-input-foreground);
+	background: var(--vscode-input-background);
+	border: 1px solid var(--vscode-panel-border);
+	padding: 6px;
+	border-radius: 3px;
+}
+textarea,
+select,
+input[type="number"] {
+	width: 100%;
+	display: block;
+	margin: 4px 0 12px;
+}
+button {
+	cursor: pointer;
+	color: var(--vscode-button-secondaryForeground);
+	background: var(--vscode-button-secondaryBackground);
+}
+button:hover {
+	background: var(--vscode-button-secondaryHoverBackground);
+}
+button.primary,
+button[aria-pressed="true"] {
+	color: var(--vscode-button-foreground);
+	background: var(--vscode-button-background);
+}
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+article,
+section {
+	border-top: 1px solid var(--vscode-panel-border);
+	padding: 12px 0;
+}
+small {
+	color: var(--vscode-descriptionForeground);
+}
+pre {
+	white-space: pre-wrap;
+	font: var(--vscode-editor-font-size) var(--vscode-editor-font-family);
+	max-height: 40vh;
+	overflow: auto;
+}
+.error {
+	color: var(--vscode-errorForeground);
+}
+h2 {
+	font-size: 1.15em;
+	margin: 12px 0 6px;
+}
+:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}

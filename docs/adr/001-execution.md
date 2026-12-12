@@ -1,0 +1,2 @@
+# Local execution boundary
+Use a workspace extension host for Remote SSH. Bundle local TS modules together. Keep JSON in workspace storage and global profiles in user storage. Serialize runs with an exclusive Git metadata lock. Hash the baseline and exact patch including new files. Review the captured text in isolation. Require manual handoff for CLIs without verified sandbox controls. Never infer approval from exit status. Treat all model output as data.
